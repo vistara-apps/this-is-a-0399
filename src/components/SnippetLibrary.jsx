@@ -1,250 +1,264 @@
 import React, { useState } from 'react'
-import { useApp } from '../context/AppContext'
-import { BookOpen, Plus, Copy, Trash2, Tag, Search, CheckCircle } from 'lucide-react'
+import { Plus, Search, Edit2, Trash2, Copy, Tag } from 'lucide-react'
+import { useData } from '../context/DataContext'
 
-const SnippetLibrary = () => {
-  const { snippets, addSnippet, deleteSnippet } = useApp()
-  const [showForm, setShowForm] = useState(false)
-  const [formData, setFormData] = useState({
-    title: '',
-    text: '',
-    tags: ''
-  })
+export const SnippetLibrary = () => {
+  const { snippets, addSnippet, updateSnippet, deleteSnippet } = useData()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedTag, setSelectedTag] = useState('')
-  const [copiedId, setCopiedId] = useState(null)
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [editingSnippet, setEditingSnippet] = useState(null)
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!formData.title.trim() || !formData.text.trim()) return
+  // Get all unique tags
+  const allTags = [...new Set(snippets.flatMap(snippet => snippet.tags))]
 
-    const snippet = {
-      title: formData.title.trim(),
-      text: formData.text.trim(),
-      tags: formData.tags.split(',').map(tag => tag.trim()).filter(Boolean)
-    }
+  // Filter snippets
+  const filteredSnippets = snippets.filter(snippet => {
+    const matchesSearch = snippet.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         snippet.text.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesTag = !selectedTag || snippet.tags.includes(selectedTag)
+    return matchesSearch && matchesTag
+  })
 
-    addSnippet(snippet)
-    setFormData({ title: '', text: '', tags: '' })
-    setShowForm(false)
-  }
-
-  const copyToClipboard = async (text, id) => {
+  const handleCopySnippet = async (text) => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopiedId(id)
-      setTimeout(() => setCopiedId(null), 2000)
+      // You could add a toast notification here
     } catch (err) {
       console.error('Failed to copy:', err)
     }
   }
 
-  // Get all unique tags
-  const allTags = [...new Set(snippets.flatMap(s => s.tags || []))]
-
-  // Filter snippets
-  const filteredSnippets = snippets.filter(snippet => {
-    const matchesSearch = !searchTerm || 
-      snippet.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      snippet.text.toLowerCase().includes(searchTerm.toLowerCase())
-    
-    const matchesTag = !selectedTag || 
-      (snippet.tags && snippet.tags.includes(selectedTag))
-
-    return matchesSearch && matchesTag
-  })
-
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-6 max-w-6xl mx-auto space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-dark-text mb-2">Snippet Library</h1>
-          <p className="text-dark-muted">Save and organize your best DM templates</p>
+          <h1 className="text-4xl font-bold mb-2">Snippet Library</h1>
+          <p className="text-muted text-lg">Manage your DM templates and snippets</p>
         </div>
         <button
-          onClick={() => setShowForm(true)}
-          className="btn-primary flex items-center gap-2"
+          onClick={() => setShowCreateForm(true)}
+          className="btn-primary flex items-center"
         >
-          <Plus className="w-4 h-4" />
-          Add Snippet
+          <Plus className="w-4 h-4 mr-2" />
+          New Snippet
         </button>
       </div>
 
       {/* Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-dark-muted" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search snippets..."
-                className="w-full pl-10 input"
-              />
-            </div>
-          </div>
-          <div className="sm:w-48">
-            <select
-              value={selectedTag}
-              onChange={(e) => setSelectedTag(e.target.value)}
-              className="w-full input"
-            >
-              <option value="">All Tags</option>
-              {allTags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="flex flex-col sm:flex-row gap-4">
+        {/* Search */}
+        <div className="flex-1 relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted w-4 h-4" />
+          <input
+            type="text"
+            placeholder="Search snippets..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+          />
         </div>
+
+        {/* Tag Filter */}
+        <select
+          value={selectedTag}
+          onChange={(e) => setSelectedTag(e.target.value)}
+          className="px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+        >
+          <option value="">All Tags</option>
+          {allTags.map(tag => (
+            <option key={tag} value={tag}>{tag}</option>
+          ))}
+        </select>
       </div>
 
-      {/* Add Snippet Form */}
-      {showForm && (
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-dark-text">Add New Snippet</h3>
-            <button
-              onClick={() => setShowForm(false)}
-              className="text-dark-muted hover:text-dark-text"
-            >
-              ×
-            </button>
-          </div>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                Title
-              </label>
-              <input
-                type="text"
-                value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g., Networking - Tech Professional"
-                className="w-full input"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                DM Text
-              </label>
-              <textarea
-                value={formData.text}
-                onChange={(e) => setFormData({ ...formData, text: e.target.value })}
-                placeholder="Enter your DM template..."
-                rows={4}
-                className="w-full input resize-none"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                Tags (comma-separated)
-              </label>
-              <input
-                type="text"
-                value={formData.tags}
-                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-                placeholder="e.g., networking, professional, tech"
-                className="w-full input"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button type="submit" className="btn-primary">
-                Save Snippet
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="btn-secondary"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+      {/* Snippets Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filteredSnippets.map((snippet) => (
+          <SnippetCard
+            key={snippet.id}
+            snippet={snippet}
+            onEdit={setEditingSnippet}
+            onDelete={deleteSnippet}
+            onCopy={handleCopySnippet}
+          />
+        ))}
+      </div>
+
+      {filteredSnippets.length === 0 && (
+        <div className="text-center py-12">
+          <Tag className="w-12 h-12 text-muted mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No snippets found</h3>
+          <p className="text-muted mb-4">
+            {searchTerm || selectedTag 
+              ? 'Try adjusting your search or filters' 
+              : 'Create your first snippet to get started'
+            }
+          </p>
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="btn-primary"
+          >
+            Create Snippet
+          </button>
         </div>
       )}
 
-      {/* Snippets Grid */}
-      {filteredSnippets.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredSnippets.map((snippet) => (
-            <div key={snippet.snippetId} className="card">
-              <div className="flex items-start justify-between mb-3">
-                <h3 className="font-semibold text-dark-text">{snippet.title}</h3>
-                <button
-                  onClick={() => deleteSnippet(snippet.snippetId)}
-                  className="text-dark-muted hover:text-red-400 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-              
-              <p className="text-dark-text text-sm mb-4 line-clamp-3">
-                {snippet.text}
-              </p>
-
-              {snippet.tags && snippet.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1 mb-4">
-                  {snippet.tags.map((tag, index) => (
-                    <span
-                      key={index}
-                      className="inline-flex items-center gap-1 px-2 py-1 bg-gray-700 text-dark-muted text-xs rounded"
-                    >
-                      <Tag className="w-3 h-3" />
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-dark-muted">
-                  {new Date(snippet.createdAt).toLocaleDateString()}
-                </span>
-                <button
-                  onClick={() => copyToClipboard(snippet.text, snippet.snippetId)}
-                  className="btn-secondary flex items-center gap-2 text-sm"
-                >
-                  {copiedId === snippet.snippetId ? (
-                    <CheckCircle className="w-4 h-4" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                  {copiedId === snippet.snippetId ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="card text-center py-12">
-          <BookOpen className="w-12 h-12 text-dark-muted mx-auto mb-3" />
-          <h3 className="text-lg font-semibold text-dark-text mb-2">
-            {snippets.length === 0 ? 'No snippets yet' : 'No matching snippets'}
-          </h3>
-          <p className="text-dark-muted mb-4">
-            {snippets.length === 0 
-              ? 'Start building your DM template library'
-              : 'Try adjusting your search or filters'
+      {/* Create/Edit Form Modal */}
+      {(showCreateForm || editingSnippet) && (
+        <SnippetForm
+          snippet={editingSnippet}
+          onSave={(data) => {
+            if (editingSnippet) {
+              updateSnippet(editingSnippet.id, data)
+            } else {
+              addSnippet(data)
             }
-          </p>
-          {snippets.length === 0 && (
-            <button
-              onClick={() => setShowForm(true)}
-              className="btn-primary"
-            >
-              Add Your First Snippet
-            </button>
-          )}
-        </div>
+            setShowCreateForm(false)
+            setEditingSnippet(null)
+          }}
+          onCancel={() => {
+            setShowCreateForm(false)
+            setEditingSnippet(null)
+          }}
+        />
       )}
     </div>
   )
 }
 
-export default SnippetLibrary
+const SnippetCard = ({ snippet, onEdit, onDelete, onCopy }) => {
+  return (
+    <div className="card group">
+      <div className="flex justify-between items-start mb-3">
+        <h3 className="font-semibold text-lg">{snippet.title}</h3>
+        <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            onClick={() => onCopy(snippet.text)}
+            className="p-1 text-gray-500 hover:text-primary transition-colors"
+            title="Copy to clipboard"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => onEdit(snippet)}
+            className="p-1 text-gray-500 hover:text-primary transition-colors"
+            title="Edit snippet"
+          >
+            <Edit2 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => onDelete(snippet.id)}
+            className="p-1 text-gray-500 hover:text-red-500 transition-colors"
+            title="Delete snippet"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <p className="text-sm text-muted mb-4 line-clamp-3">
+        {snippet.text}
+      </p>
+
+      {snippet.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 mb-3">
+          {snippet.tags.map((tag, index) => (
+            <span
+              key={index}
+              className="inline-block px-2 py-1 text-xs bg-gray-100 dark:bg-gray-700 rounded"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="text-xs text-muted">
+        Created {new Date(snippet.createdAt).toLocaleDateString()}
+      </div>
+    </div>
+  )
+}
+
+const SnippetForm = ({ snippet, onSave, onCancel }) => {
+  const [title, setTitle] = useState(snippet?.title || '')
+  const [text, setText] = useState(snippet?.text || '')
+  const [tagsInput, setTagsInput] = useState(snippet?.tags?.join(', ') || '')
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    const tags = tagsInput.split(',').map(tag => tag.trim()).filter(Boolean)
+    
+    onSave({
+      title: title.trim(),
+      text: text.trim(),
+      tags
+    })
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white dark:bg-dark-surface rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <h2 className="text-xl font-semibold mb-4">
+          {snippet ? 'Edit Snippet' : 'Create New Snippet'}
+        </h2>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-2">Title</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+              placeholder="Enter snippet title..."
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">Content</label>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              required
+              rows={8}
+              className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+              placeholder="Enter your message template..."
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">Tags</label>
+            <input
+              type="text"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+              className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+              placeholder="networking, job, collaboration (comma-separated)"
+            />
+          </div>
+
+          <div className="flex space-x-4 pt-4">
+            <button
+              type="submit"
+              disabled={!title.trim() || !text.trim()}
+              className="btn-primary flex-1"
+            >
+              {snippet ? 'Update Snippet' : 'Create Snippet'}
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="btn-outline flex-1"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

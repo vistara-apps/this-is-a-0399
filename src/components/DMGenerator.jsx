@@ -1,276 +1,252 @@
 import React, { useState } from 'react'
-import { useApp } from '../context/AppContext'
-import { MessageSquare, Copy, RefreshCw, Loader2, CheckCircle } from 'lucide-react'
-import OpenAI from 'openai'
+import { Search, User, Star, GitBranch, Calendar, MessageSquare, Copy, RefreshCw, Sparkles } from 'lucide-react'
+import { GitHubProfileCard } from './GitHubProfileCard'
+import { useData } from '../context/DataContext'
+import { generateDM } from '../services/aiService'
+import { fetchGitHubProfile } from '../services/githubService'
 
-const DMGenerator = () => {
-  const { addGeneratedDM, githubProfiles } = useApp()
+const goals = [
+  { id: 'networking', label: 'Networking', description: 'Connect and build relationships' },
+  { id: 'job', label: 'Job Inquiry', description: 'Explore job opportunities' },
+  { id: 'collaboration', label: 'Collaboration', description: 'Propose working together' },
+  { id: 'mentorship', label: 'Mentorship', description: 'Seek guidance or advice' },
+  { id: 'feedback', label: 'Feedback', description: 'Ask for input on your work' }
+]
+
+export const DMGenerator = () => {
   const [username, setUsername] = useState('')
-  const [goal, setGoal] = useState('networking')
-  const [tone, setTone] = useState('professional')
-  const [customPoints, setCustomPoints] = useState('')
+  const [profileData, setProfileData] = useState(null)
+  const [selectedGoal, setSelectedGoal] = useState('')
+  const [customContext, setCustomContext] = useState('')
   const [generatedDM, setGeneratedDM] = useState('')
   const [loading, setLoading] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
 
-  const goals = [
-    { value: 'networking', label: 'Networking' },
-    { value: 'job_inquiry', label: 'Job Inquiry' },
-    { value: 'collaboration', label: 'Collaboration' },
-    { value: 'mentorship', label: 'Mentorship' },
-    { value: 'feedback', label: 'Feedback Request' }
-  ]
+  const { addGeneratedDM } = useData()
 
-  const tones = [
-    { value: 'professional', label: 'Professional' },
-    { value: 'casual', label: 'Casual' },
-    { value: 'friendly', label: 'Friendly' },
-    { value: 'enthusiastic', label: 'Enthusiastic' }
-  ]
+  const handleAnalyzeProfile = async () => {
+    if (!username.trim()) return
 
-  const generateDM = async () => {
-    if (!username.trim()) {
-      setError('Please enter a GitHub username')
-      return
-    }
-
-    setLoading(true)
+    setAnalyzing(true)
     setError('')
-
+    
     try {
-      // Get cached profile data
-      const profileData = githubProfiles[username]
-      if (!profileData) {
-        setError('Profile not found. Please analyze the GitHub profile first.')
-        setLoading(false)
-        return
-      }
-
-      const { profile, repos } = profileData
-
-      // Prepare context for AI
-      const context = {
-        name: profile.name || profile.login,
-        bio: profile.bio,
-        location: profile.location,
-        company: profile.company,
-        recentRepos: repos?.slice(0, 3).map(r => ({ name: r.name, description: r.description, language: r.language })),
-        topLanguages: repos?.reduce((acc, repo) => {
-          if (repo.language) {
-            acc[repo.language] = (acc[repo.language] || 0) + 1
-          }
-          return acc
-        }, {})
-      }
-
-      // Initialize OpenAI (using placeholder - you'll need to add your API key)
-      const openai = new OpenAI({
-        apiKey: process.env.VITE_OPENAI_API_KEY || 'your-api-key-here',
-        baseURL: "https://openrouter.ai/api/v1",
-        dangerouslyAllowBrowser: true,
-      })
-
-      const prompt = `Generate a personalized ${tone} DM for ${goal} purposes to a GitHub user with the following profile:
-
-Name: ${context.name}
-Bio: ${context.bio || 'No bio available'}
-Location: ${context.location || 'Not specified'}
-Company: ${context.company || 'Not specified'}
-Recent repositories: ${context.recentRepos?.map(r => `${r.name} (${r.language || 'Unknown language'})`).join(', ') || 'None'}
-
-${customPoints ? `Additional talking points: ${customPoints}` : ''}
-
-Requirements:
-- Keep it under 280 characters (Twitter DM length)
-- Be genuine and specific to their work
-- Include a clear call-to-action
-- Make it ${tone} in tone
-- Focus on ${goal.replace('_', ' ')}
-
-Generate only the DM text, no additional formatting or explanations.`
-
-      const completion = await openai.chat.completions.create({
-        model: "google/gemini-2.0-flash-001",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 150,
-        temperature: 0.7,
-      })
-
-      const dmText = completion.choices[0].message.content.trim()
-      setGeneratedDM(dmText)
-
-      // Save to history
-      addGeneratedDM({
-        targetGithubUsername: username,
-        goal,
-        tone,
-        generatedText: dmText,
-        customPoints
-      })
-
+      const profile = await fetchGitHubProfile(username.trim())
+      setProfileData(profile)
     } catch (err) {
-      console.error('Error generating DM:', err)
-      setError('Failed to generate DM. Please check your API key and try again.')
+      setError(err.message)
+      setProfileData(null)
     } finally {
-      setLoading(false)
+      setAnalyzing(false)
     }
   }
 
-  const copyToClipboard = async () => {
+  const handleGenerateDM = async () => {
+    if (!profileData || !selectedGoal) return
+
+    setGenerating(true)
+    setError('')
+
+    try {
+      const dm = await generateDM(profileData, selectedGoal, customContext)
+      setGeneratedDM(dm)
+      
+      // Save to data store
+      addGeneratedDM({
+        targetGithubUsername: profileData.login,
+        goal: selectedGoal,
+        generatedText: dm,
+        profileData: profileData
+      })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleCopyDM = async () => {
     try {
       await navigator.clipboard.writeText(generatedDM)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      // You could add a toast notification here
     } catch (err) {
       console.error('Failed to copy:', err)
     }
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    generateDM()
+  const handleReset = () => {
+    setUsername('')
+    setProfileData(null)
+    setSelectedGoal('')
+    setCustomContext('')
+    setGeneratedDM('')
+    setError('')
   }
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 max-w-4xl mx-auto space-y-8">
+      {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-dark-text mb-2">DM Generator</h1>
-        <p className="text-dark-muted">Generate personalized outreach messages based on GitHub analysis</p>
+        <h1 className="text-4xl font-bold mb-2">DM Generator</h1>
+        <p className="text-muted text-lg">Analyze a GitHub profile and generate personalized outreach messages</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Input Form */}
-        <div className="card">
-          <h3 className="text-lg font-semibold text-dark-text mb-4">DM Configuration</h3>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                GitHub Username
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g., octocat"
-                className="w-full input"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                Goal
-              </label>
-              <select
-                value={goal}
-                onChange={(e) => setGoal(e.target.value)}
-                className="w-full input"
-              >
-                {goals.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                Tone
-              </label>
-              <select
-                value={tone}
-                onChange={(e) => setTone(e.target.value)}
-                className="w-full input"
-              >
-                {tones.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-dark-text mb-2">
-                Custom Talking Points (Optional)
-              </label>
-              <textarea
-                value={customPoints}
-                onChange={(e) => setCustomPoints(e.target.value)}
-                placeholder="Add any specific points you want to mention..."
-                rows={3}
-                className="w-full input resize-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-primary flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <MessageSquare className="w-4 h-4" />
-              )}
-              Generate DM
-            </button>
-          </form>
-
-          {error && (
-            <p className="text-red-400 text-sm mt-4">{error}</p>
-          )}
+      {/* Step 1: GitHub Profile Input */}
+      <div className="card">
+        <h2 className="text-xl font-semibold mb-4 flex items-center">
+          <User className="w-5 h-5 mr-2" />
+          Step 1: Enter GitHub Username
+        </h2>
+        
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex-1">
+            <input
+              type="text"
+              placeholder="Enter GitHub username (e.g., octocat)"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+              onKeyPress={(e) => e.key === 'Enter' && handleAnalyzeProfile()}
+            />
+          </div>
+          <button
+            onClick={handleAnalyzeProfile}
+            disabled={!username.trim() || analyzing}
+            className="btn-primary flex items-center justify-center min-w-[120px]"
+          >
+            {analyzing ? (
+              <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+            ) : (
+              <Search className="w-4 h-4 mr-2" />
+            )}
+            {analyzing ? 'Analyzing...' : 'Analyze'}
+          </button>
         </div>
 
-        {/* Generated DM */}
-        <div className="card">
-          <h3 className="text-lg font-semibold text-dark-text mb-4">Generated DM</h3>
+        {error && (
+          <div className="mt-4 p-3 bg-red-100 dark:bg-red-900/20 text-red-700 dark:text-red-300 rounded-lg">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* Step 2: Profile Analysis Results */}
+      {profileData && (
+        <div className="animate-slide-up">
+          <GitHubProfileCard profile={profileData} />
+        </div>
+      )}
+
+      {/* Step 3: Goal Selection */}
+      {profileData && (
+        <div className="card animate-slide-up">
+          <h2 className="text-xl font-semibold mb-4 flex items-center">
+            <MessageSquare className="w-5 h-5 mr-2" />
+            Step 2: Select Your Goal
+          </h2>
           
-          {generatedDM ? (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-800 rounded-lg border border-gray-600">
-                <p className="text-dark-text whitespace-pre-wrap">{generatedDM}</p>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+            {goals.map((goal) => (
+              <button
+                key={goal.id}
+                onClick={() => setSelectedGoal(goal.id)}
+                className={`p-4 rounded-lg border-2 text-left transition-colors ${
+                  selectedGoal === goal.id
+                    ? 'border-primary bg-primary/10'
+                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                }`}
+              >
+                <h3 className="font-semibold mb-1">{goal.label}</h3>
+                <p className="text-sm text-muted">{goal.description}</p>
+              </button>
+            ))}
+          </div>
 
-              <div className="flex gap-3">
-                <button
-                  onClick={copyToClipboard}
-                  className="flex-1 btn-primary flex items-center justify-center gap-2"
-                >
-                  {copied ? (
-                    <CheckCircle className="w-4 h-4" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                  {copied ? 'Copied!' : 'Copy to Clipboard'}
-                </button>
-                
-                <button
-                  onClick={generateDM}
-                  disabled={loading}
-                  className="btn-secondary flex items-center gap-2"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  Regenerate
-                </button>
-              </div>
+          {/* Custom Context */}
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Additional Context (Optional)
+            </label>
+            <textarea
+              value={customContext}
+              onChange={(e) => setCustomContext(e.target.value)}
+              placeholder="Add any specific details, projects you want to mention, or personal context..."
+              rows={3}
+              className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
 
-              <div className="text-sm text-dark-muted">
-                <p>Character count: {generatedDM.length}/280</p>
-              </div>
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <MessageSquare className="w-12 h-12 text-dark-muted mx-auto mb-3" />
-              <p className="text-dark-muted">Generated DM will appear here</p>
-              <p className="text-sm text-dark-muted mt-1">Fill out the form and click "Generate DM"</p>
-            </div>
-          )}
+          <div className="mt-6">
+            <button
+              onClick={handleGenerateDM}
+              disabled={!selectedGoal || generating}
+              className="btn-primary flex items-center justify-center min-w-[150px]"
+            >
+              {generating ? (
+                <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+              ) : (
+                <Sparkles className="w-4 h-4 mr-2" />
+              )}
+              {generating ? 'Generating...' : 'Generate DM'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Step 4: Generated DM */}
+      {generatedDM && (
+        <div className="card animate-slide-up">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold flex items-center">
+              <MessageSquare className="w-5 h-5 mr-2" />
+              Generated DM
+            </h2>
+            <div className="flex space-x-2">
+              <button
+                onClick={handleCopyDM}
+                className="btn-outline flex items-center"
+              >
+                <Copy className="w-4 h-4 mr-2" />
+                Copy
+              </button>
+              <button
+                onClick={handleGenerateDM}
+                disabled={generating}
+                className="btn-secondary flex items-center"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${generating ? 'animate-spin' : ''}`} />
+                Regenerate
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-6 mb-4">
+            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
+              {generatedDM}
+            </pre>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4">
+            <button
+              onClick={handleReset}
+              className="btn-outline flex-1"
+            >
+              Create Another DM
+            </button>
+            <button
+              onClick={() => {
+                // Navigate to snippets or save as snippet functionality
+                alert('DM saved to your history!')
+              }}
+              className="btn-secondary flex-1"
+            >
+              Save to Snippets
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
-
-export default DMGenerator

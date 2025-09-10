@@ -1,40 +1,35 @@
 import React, { useState } from 'react'
-import Sidebar from './components/Sidebar'
-import Dashboard from './components/Dashboard'
-import GitHubAnalyzer from './components/GitHubAnalyzer'
-import DMGenerator from './components/DMGenerator'
-import SnippetLibrary from './components/SnippetLibrary'
-import { AppProvider } from './context/AppContext'
+import { AppShell } from './components/AppShell'
+import { DMGenerator } from './components/DMGenerator'
+import { SnippetLibrary } from './components/SnippetLibrary'
+import { Dashboard } from './components/Dashboard'
+import { DataProvider } from './context/DataContext'
 
 function App() {
-  const [activeView, setActiveView] = useState('dashboard')
+  const [currentView, setCurrentView] = useState('dashboard')
 
-  const renderActiveView = () => {
-    switch (activeView) {
+  const renderView = () => {
+    switch (currentView) {
       case 'dashboard':
-        return <Dashboard />
-      case 'analyzer':
-        return <GitHubAnalyzer />
-      case 'generator':
+        return <Dashboard onNavigate={setCurrentView} />
+      case 'dm-generator':
         return <DMGenerator />
       case 'snippets':
         return <SnippetLibrary />
       default:
-        return <Dashboard />
+        return <Dashboard onNavigate={setCurrentView} />
     }
   }
 
   return (
-    <AppProvider>
-      <div className="min-h-screen bg-dark-bg flex">
-        <Sidebar activeView={activeView} setActiveView={setActiveView} />
-        <main className="flex-1 p-6 ml-64">
-          <div className="max-w-7xl mx-auto">
-            {renderActiveView()}
-          </div>
+    <DataProvider>
+      <div className="min-h-screen bg-bg dark:bg-dark-bg flex">
+        <AppShell currentView={currentView} onNavigate={setCurrentView} />
+        <main className="flex-1 overflow-auto">
+          {renderView()}
         </main>
       </div>
-    </AppProvider>
+    </DataProvider>
   )
 }
 
